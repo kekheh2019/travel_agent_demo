@@ -1,0 +1,16 @@
+.git
+.gitignore
+.env
+data
+__pycache__
+*.pyc
+.venv
+venv
+_chat_slices
+_ocr_all.txt
+_req_text.txt
+label_chat
+chat_photo
+agent要求.docx
+README.md
+tools

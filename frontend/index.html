@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>小满 · 旅游定制顾问</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/static/styles.css?v=30" />
+  </head>
+  <body>
+    <div class="workspace" id="workspace">
+      <header class="workspace-header">
+        <div class="peer">
+          <div class="avatar advisor-avatar">满</div>
+          <div>
+            <h1>小满</h1>
+            <p id="peerStatus">定制旅行顾问</p>
+          </div>
+        </div>
+        <div class="header-actions">
+          <button id="evalBtn" class="text-btn hidden" type="button">评价</button>
+          <button id="exportBtn" class="text-btn hidden" type="button">导出</button>
+          <button
+            id="panelToggle"
+            class="panel-toggle"
+            type="button"
+            aria-controls="memoryPane"
+            aria-expanded="true"
+            title="收起需求进度"
+          >
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <rect x="1.6" y="2.6" width="12.8" height="10.8" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.2" />
+              <path d="M10.2 2.6h2.6a1.6 1.6 0 0 1 1.6 1.6v7.6a1.6 1.6 0 0 1-1.6 1.6h-2.6z" fill="currentColor" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <div class="workspace-body">
+        <aside id="historyPane" class="history-pane">
+          <div class="history-head">
+            <h2>对话</h2>
+            <button id="newChatBtn" class="new-chat-btn" type="button">新建对话</button>
+          </div>
+          <div id="historyList" class="history-list"></div>
+        </aside>
+
+        <section class="dialog">
+          <div id="entryPanel" class="entry-panel">
+            <h2>选择咨询方式</h2>
+            <p>先确定这次是新客人，还是前面已经沟通过一部分需求。</p>
+            <button class="entry-card" data-mode="new" type="button">
+              <span class="entry-tag">第一次来聊</span>
+              <strong>新客咨询</strong>
+              <span>从出行时间开始了解，像加了微信一样直接开聊。</span>
+            </button>
+            <button class="entry-card" data-mode="prefill" type="button">
+              <span class="entry-tag">前面已聊过</span>
+              <strong>已有初步需求</strong>
+              <span>先补时间和出发地、目的地，再进入对话核对。</span>
+            </button>
+          </div>
+
+          <form id="prefillForm" class="prefill-form hidden">
+            <div class="form-head">
+              <button id="backToEntryBtn" class="text-btn" type="button">返回</button>
+              <div>
+                <h2>前期需求单</h2>
+                <p>只补已经知道的 5 项。没聊过的空着就行。</p>
+              </div>
+            </div>
+
+            <div class="prefill-blocks">
+              <section class="prefill-block">
+                <h3><span>1</span>出发时间</h3>
+                <input id="startDate" name="start_date" type="date" />
+              </section>
+
+              <section class="prefill-block">
+                <h3><span>2</span>结束时间</h3>
+                <input id="endDate" name="end_date" type="date" />
+                <p id="daysHint" class="days-hint">选好起止日期后，会自动算出一共几天。</p>
+                <input id="daysInput" name="days" type="hidden" />
+              </section>
+
+              <section class="prefill-block">
+                <h3><span>3</span>出发地</h3>
+                <div class="cascade">
+                  <select id="originProvince" aria-label="出发省份">
+                    <option value="">选择省份</option>
+                  </select>
+                  <select id="originCity" aria-label="出发城市" disabled>
+                    <option value="">选择城市</option>
+                  </select>
+                </div>
+              </section>
+
+              <section class="prefill-block">
+                <h3><span>4</span>目的地</h3>
+                <div class="cascade">
+                  <select id="destProvince" aria-label="目的省份">
+                    <option value="">选择省份</option>
+                  </select>
+                  <select id="destCity" aria-label="目的城市" disabled>
+                    <option value="">选择城市</option>
+                  </select>
+                </div>
+              </section>
+
+              <section class="prefill-block span-all">
+                <h3><span>5</span>其它</h3>
+                <textarea
+                  id="extraNotes"
+                  name="extra_notes"
+                  rows="4"
+                  placeholder="已经聊过的都可以写在这里，例如：3人，两个大人一个小孩，孩子7岁。"
+                ></textarea>
+                <p class="field-hint">人数、孩子多大、想去的景点、酒店或用车，知道多少写多少。没聊过的空着就行。提交后会先整理这些内容，再进入对话核对。</p>
+              </section>
+            </div>
+
+            <p id="prefillWaitHint" class="prefill-wait hidden">正在整理前期需求，整理好后会进入对话核对，请稍等。</p>
+            <div class="form-actions">
+              <button id="startPrefillBtn" class="send-btn" type="submit">进入对话并核对</button>
+            </div>
+          </form>
+
+          <div id="messageList" class="message-list hidden"></div>
+
+          <form id="composer" class="composer hidden">
+            <textarea
+              id="messageInput"
+              rows="1"
+              placeholder="输入消息，Enter 发送"
+              autocomplete="off"
+            ></textarea>
+            <button id="sendBtn" class="send-btn" type="submit">发送</button>
+          </form>
+
+          <div id="evalBar" class="eval-bar hidden">
+            <label for="overallComment">整段总评</label>
+            <textarea
+              id="overallComment"
+              rows="3"
+              placeholder="可以写整段感觉。某一句去对话里评，需求收集去右边评。不用打分。"
+            ></textarea>
+            <div class="eval-actions">
+              <button id="backToChatBtn" class="text-btn" type="button">返回聊天</button>
+              <button id="saveEvalBtn" class="send-btn" type="button">保存评价</button>
+            </div>
+          </div>
+        </section>
+
+        <aside id="memoryPane" class="memory-pane">
+          <div class="memory-head">
+            <h2 id="memoryTitle">需求进度</h2>
+            <div id="memoryTabs" class="memory-tabs hidden" role="tablist" aria-label="右侧栏切换">
+              <button id="demandTab" class="memory-tab active" type="button" role="tab" aria-selected="true">需求进度</button>
+              <button id="personaTab" class="memory-tab" type="button" role="tab" aria-selected="false">客户画像</button>
+            </div>
+            <div id="demandHead">
+              <p id="stageLabel">尚未开始</p>
+              <div class="progress-wrap">
+                <div id="progressBar" class="progress-bar"></div>
+              </div>
+              <p id="progressText">0 / 9 项已齐</p>
+            </div>
+          </div>
+          <ol id="slotList" class="slot-list"></ol>
+          <section id="personaCard" class="persona-card hidden">
+            <div id="personaBody"></div>
+          </section>
+        </aside>
+      </div>
+    </div>
+
+    <div id="toast" class="toast hidden"></div>
+    <div id="confirmBox" class="confirm-box hidden">
+      <div class="confirm-card">
+        <p id="confirmText">确定删除这段对话吗？删除后不能恢复。</p>
+        <div class="confirm-actions">
+          <button id="confirmCancel" class="text-btn" type="button">取消</button>
+          <button id="confirmOk" class="send-btn" type="button">删除</button>
+        </div>
+      </div>
+    </div>
+    <script src="/static/regions.js?v=30"></script>
+    <script src="/static/app.js?v=30"></script>
+  </body>
+</html>

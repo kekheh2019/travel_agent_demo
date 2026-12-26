@@ -1,0 +1,15 @@
+.env
+data/*
+!data/travel_agent.db
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+.idea/
+.vscode/
+_chat_slices/
+_ocr_all.txt
+_req_text.txt
+label_chat/reports/
+travel-agent-demo.tar

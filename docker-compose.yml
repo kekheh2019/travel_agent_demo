@@ -1,0 +1,20 @@
+# 仅供自己打包和本机核对。给别人时只发镜像，不发这份文件也可以。
+services:
+  travel-agent:
+    image: travel-agent-demo:latest
+    container_name: travel-agent-demo
+    ports:
+      - "8000:8000"
+    environment:
+      APP_HOST: "0.0.0.0"
+      APP_PORT: "8000"
+      DATA_DIR: "/app/data"
+      LLM_BASE_URL: "${LLM_BASE_URL}"
+      LLM_API_KEY: "${LLM_API_KEY}"
+      LLM_MODEL: "${LLM_MODEL:-qwen-plus}"
+    volumes:
+      - travel_agent_data:/app/data
+    restart: unless-stopped
+
+volumes:
+  travel_agent_data:
