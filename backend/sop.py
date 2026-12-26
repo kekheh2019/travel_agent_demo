@@ -192,6 +192,9 @@ def ensure_notebook_shape(notebook: dict[str, Any]) -> None:
 def refresh_notebook(notebook: dict[str, Any], followup_required: bool = True) -> None:
     ensure_notebook_shape(notebook)
     normalize_notebook_values(notebook)
+    normalize_undecided_duration(notebook)
+    infer_solo_traveler(notebook)
+    drop_misfiled_guide(notebook)
     infer_single_room(notebook)
     drop_unsaid_family_rooms(notebook)
     normalize_compact_child_ages(notebook)
@@ -290,6 +293,78 @@ def looks_like_one_family(notebook: dict[str, Any]) -> bool:
         return False
     count = _people_count_number(fields.get("people_count"))
     return count is None or count <= 4
+
+
+UNKNOWN_DURATION_WORDS = (
+    "没确定",
+    "不确定",
+    "不知道",
+    "没想好",
+    "还没定",
+    "暂时不定",
+    "先不定",
+    "到时候再看",
+    "到时再看",
+    "到时候再说",
+    "再说吧",
+)
+DURATION_TOPIC_WORDS = ("玩多久", "几天", "多少天", "玩几天", "待几天", "待多久", "多久", "行程天数")
+DEFERRED_DAYS = "暂时不定"
+
+
+def days_are_deferred(value: Any) -> bool:
+    """客人已经说天数先不定时，后面不要再追问玩几天。"""
+    if parse_days(value):
+        return False
+    text = str(value or "").strip()
+    if not text:
+        return False
+    return text == DEFERRED_DAYS or any(word in text for word in UNKNOWN_DURATION_WORDS)
+
+
+def normalize_undecided_duration(notebook: dict[str, Any]) -> None:
+    """把“不知道、到时候再看”这类说法收成暂时不定。"""
+    fields = ((notebook.get("items") or {}).get("1") or {}).get("fields")
+    if not fields:
+        return
+    if parse_days(fields.get("days")) or _filled(fields.get("end_date")):
+        return
+    if days_are_deferred(fields.get("days")):
+        fields["days"] = DEFERRED_DAYS
+
+
+def infer_solo_traveler(notebook: dict[str, Any]) -> None:
+    """客人说就自己一个人时，人数和有没有老人小孩都算问清了。"""
+    slot = (notebook.get("items") or {}).get("2") or {}
+    fields = slot.get("fields") or {}
+    text = " ".join(
+        str(fields.get(name) or "")
+        for name in ("people_count", "people_desc", "ages")
+    )
+    count = _people_count_number(fields.get("people_count")) or _people_count_number(fields.get("people_desc"))
+    solo = count == 1 or any(word in text for word in ("一个人", "我自己", "自己去", "独自", "就我一个", "就我自己"))
+    if not solo:
+        return
+    if _has_child(text) or _has_elder(text):
+        return
+    if count is None:
+        fields["people_count"] = 1
+    if not _filled(fields.get("ages")):
+        fields["ages"] = "没有老人和小孩"
+
+
+def drop_misfiled_guide(notebook: dict[str, Any]) -> None:
+    """玩多久暂时没确定，不是导游需求。没有谈到导游或讲解时，不要记进这一项。"""
+    slot = (notebook.get("items") or {}).get("8") or {}
+    fields = slot.get("fields") or {}
+    text = str(fields.get("guide_need") or "").strip()
+    if not text:
+        return
+    if any(word in text for word in ("导游", "讲解")) or text in {"需要", "不需要"}:
+        return
+    fields["guide_need"] = None
+    slot["source"] = "none"
+    slot["evidence"] = ""
 
 
 def infer_single_room(notebook: dict[str, Any]) -> None:
@@ -424,6 +499,9 @@ def _ages_ready(ages: Any, people_desc: Any = None) -> bool:
         if any(word in text for word in ("成人", "都是大人", "没有老人", "没有小孩", "没有小朋友")):
             return True
         return False
+    if any(word in text for word in ("一个人", "独自", "我自己", "就我一个")) and not _has_child(text) and not _has_elder(text):
+        return True
+    return False
 
 
 def normalize_extracted(extracted: dict[str, Any]) -> dict[str, Any]:
@@ -668,12 +746,46 @@ def apply_guest_facts(notebook: dict[str, Any], guest_text: str) -> None:
         days_num = parse_days(text)
         if days_num:
             slot1["days"] = str(days_num)
+    capture_undecided_duration(notebook, text)
     normalize_compact_child_ages(notebook, text)
+    infer_solo_from_text(notebook, text)
     guide = notebook["items"]["8"]["fields"]
     current_guide = str(guide.get("guide_need") or "")
-    if _is_tentative_need(text) and any(word in text for word in ("导游", "讲解", "暂时", "再联系")):
+    if any(word in text for word in ("导游", "讲解")) and _is_tentative_need(text):
         if not current_guide or current_guide in {"不需要", "不用", "不要"}:
             guide["guide_need"] = text[:40]
+
+
+def capture_undecided_duration(notebook: dict[str, Any], guest_text: str) -> None:
+    """客人已经说天数不确定时，记成暂时不定，后面不要再追着问。"""
+    text = str(guest_text or "").strip()
+    if not text:
+        return
+    fields = notebook["items"]["1"]["fields"]
+    if parse_days(fields.get("days")) or _filled(fields.get("end_date")):
+        return
+    if parse_days(text):
+        return
+    if not any(word in text for word in UNKNOWN_DURATION_WORDS):
+        return
+    duration_talk = any(word in text for word in DURATION_TOPIC_WORDS)
+    other_topic = any(word in text for word in ("去哪", "哪里", "目的地", "景点", "出发地", "酒店", "高铁"))
+    compact = re.sub(r"\s+", "", text)
+    start_known = _filled(fields.get("start_date")) or any(word in text for word in ("明天", "后天", "出发", "就走"))
+    if duration_talk or (start_known and len(compact) <= 16 and not other_topic):
+        fields["days"] = DEFERRED_DAYS
+
+
+def infer_solo_from_text(notebook: dict[str, Any], guest_text: str) -> None:
+    """客人这句说自己一个人时，先把人数补上。"""
+    text = str(guest_text or "")
+    if not any(word in text for word in ("一个人", "我自己", "自己去", "独自", "就我一个", "就我自己", "就我一人")):
+        return
+    fields = notebook["items"]["2"]["fields"]
+    if not _filled(fields.get("people_count")):
+        fields["people_count"] = 1
+    if not _filled(fields.get("people_desc")):
+        fields["people_desc"] = "一个人"
 
 
 def missing_fields(slot: dict[str, Any]) -> list[str]:
@@ -770,7 +882,12 @@ def slot_display(slot: dict[str, Any]) -> str:
             parts.append(f"结束 {fields['end_date']}")
         if _filled(fields.get("days")):
             days_num = parse_days(fields.get("days"))
-            parts.append(f"共 {days_num} 天" if days_num else str(fields["days"]))
+            if days_num:
+                parts.append(f"共 {days_num} 天")
+            elif days_are_deferred(fields.get("days")):
+                parts.append("天数暂时不定")
+            else:
+                parts.append(str(fields["days"]))
     elif slot_id == "2":
         parts.extend(_people_display_parts(fields))
     elif slot_id == "5":

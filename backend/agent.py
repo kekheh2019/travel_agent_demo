@@ -275,6 +275,11 @@ def _task_style_hint(session: SessionMemory, slot_id: str) -> str:
     origin = str(session.notebook["items"]["7"]["fields"].get("origin") or "").strip()
     capital = province_only_capital(origin)
     if slot_id == "1":
+        start = str(session.notebook["items"]["1"]["fields"].get("start_date") or "").strip()
+        days = session.notebook["items"]["1"]["fields"].get("days")
+        end = str(session.notebook["items"]["1"]["fields"].get("end_date") or "").strip()
+        if start and not parse_days(days) and not end:
+            return "出发日已经知道了。只问大概玩几天。不要举例3天、4天。客人如果说不确定、不知道、到时候再看，就先记下，不要再追问玩几天或哪天回来。"
         return "直接问哪天出发。不要说“比如2027年1月几号”，人不会这样问具体日期。"
     if slot_id == "2":
         miss = missing_fields(session.notebook["items"]["2"])
@@ -424,6 +429,18 @@ def _focus_collect_reply(session: SessionMemory, reply: str) -> str:
     capital = province_only_capital(origin)
     if nxt == "7" and capital and any(word in text for word in ("返程", "回来", "回去")):
         return f"是从{capital}来的吗？"
+    days = session.notebook["items"]["1"]["fields"].get("days")
+    if str(days or "") == "暂时不定" and nxt != "1":
+        kept = []
+        for chunk in text.replace("？", "？\n").replace("?", "?\n").splitlines():
+            piece = chunk.strip()
+            if not piece:
+                continue
+            if any(word in piece for word in ("玩几天", "玩多久", "哪天回来", "待几天", "多少天")):
+                continue
+            kept.append(piece)
+        if kept:
+            text = "\n".join(kept)
     if nxt == "3":
         kept = []
         for chunk in text.replace("？", "？\n").replace("?", "?\n").splitlines():
